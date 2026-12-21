@@ -1,46 +1,86 @@
 # ADR-0005: 기술 스택
 
-- 상태: **Proposed** (아직 확정 아님. 확정 시 Accepted로 바꾸고 날짜 갱신)
-- 날짜: 2026-12-20
+- 상태: Accepted
+- 날짜: 2026-12-20 제안, 2026-12-21 확정
 
 ## 맥락
 
 - 웹 게임, 글로벌 다국어 지원 (ADR-0002)
-- 시뮬레이션은 클라이언트에서, 서버는 스냅샷 저장·조회만 (ADR-0003)
+- 시뮬레이션은 클라이언트(Web Worker)에서, 서버는 스냅샷 저장·조회만 (ADR-0003)
 - 엔진 코어는 프레임워크와 독립된 순수 TS (ADR-0004)
-- 사이드 프로젝트: 운영 부담이 낮아야 한다
-- AI 에이전트가 다루기 쉬운, 널리 쓰이는 컨벤션이 유리하다
+- 서버 시각 기준 경과 시간 계산 (ADR-0009, ADR-0010)
+- 12시간 분량 시뮬레이션을 화면 멈춤 없이 계산 (ADR-0010)
+- 스냅샷 업로드 시 서버가 장르 팩 규칙으로 값 범위와 성장 속도를 검증해야 함 (ADR-0003, ADR-0009)
+- 나중에 서버 리플레이 검증 가능성 (ADR-0003)
+- 익명으로 시작해 나중에 계정 연동
+- 사이드 프로젝트: 운영 부담이 낮아야 하고, AI 에이전트가 다루기 쉬운 널리 쓰이는 컨벤션이 유리
 
-## 제안
+핵심 관찰: **엔진과 장르 팩 코드가 브라우저, Web Worker, 서버 세 곳에서 똑같이 돌아야 한다.** 따라서 프레임워크 선택보다 코드를 나누고 공유하는 구조가 더 중요하다.
 
-| 영역 | 제안 | 이유 |
+## 결정
+
+### 1. 저장소 구조: pnpm 워크스페이스 모노레포
+
+```
+apps/
+  web/                 # Next.js 앱: UI, API Route Handlers
+packages/
+  engine/              # 장르 중립 코어. 순수 TS. React·DOM·네트워크 의존성 없음
+  pack-fantasy/        # 판타지 팩: 스탯, 규칙, 방침 스키마, 메시지, 유산 트리
+  shared/              # 스냅샷·API 계약의 Zod 스키마와 타입
+```
+
+- 엔진의 순수성(ADR-0004)을 **패키지 경계로 강제**한다. `packages/engine`의 의존성 목록에 React가 없으므로 import 자체가 실패한다. 문서 규칙이나 린트에만 의존하지 않는다.
+- 의존 방향: `apps/web` → `pack-fantasy` → `engine`, 그리고 `apps/web` → `shared`. 역방향 의존은 금지한다.
+
+### 2. 앱과 백엔드
+
+| 영역 | 선택 | 이유 |
 |---|---|---|
-| 언어 | TypeScript (strict, `noUncheckedIndexedAccess`) | 에이전트가 만든 코드의 오류를 컴파일 단계에서 잡음 |
-| 앱 | Next.js (App Router) | UI + 스냅샷 API(Route Handler)를 한 레포에서 처리 |
-| 스타일 | Tailwind CSS | 에이전트가 일관되게 다루기 쉬움 |
-| 서버 상태 | TanStack Query | 스냅샷 조회 캐싱, 재시도, 오래된 데이터 처리 |
-| 게임 상태 | 엔진 코어(순수 TS) + 얇은 React 어댑터 | 엔진은 React를 모름 |
-| 시뮬레이션 실행 | Web Worker | 오프라인 빨리 감기 중 메인 스레드 멈춤 방지 |
-| i18n | next-intl (ICU MessageFormat) | 복수형·select 지원, 로케일별 포매터 추가 가능 |
-| 로컬 저장 | IndexedDB | 이벤트 로그가 localStorage 용량(약 5MB)을 넘을 수 있음 |
-| 서버 DB | 미정 (후보: Supabase Postgres, Cloudflare D1) | 스냅샷 저장, 무작위 조회 |
-| 검증 | Zod | 서버 경계(스냅샷 업로드·조회)와 저장 데이터 로드 시 런타임 검증 |
-| 테스트 | Vitest (엔진, 유닛), Playwright (E2E) | |
-| 패키지 매니저 | pnpm | |
+| 앱 프레임워크 | Next.js (App Router) | 로케일별 랜딩 페이지의 SEO, UI와 API를 배포 하나로, 유지보수자의 숙련도 |
+| 게임 화면 | 클라이언트 컴포넌트 | 게임은 SSR 이점이 없다. 서버 컴포넌트는 랜딩·정적 페이지에 쓴다 |
+| API | Next.js Route Handlers | 스냅샷 업로드·조회, 서버 시각 |
+| DB | Supabase (Postgres) | 스냅샷을 JSONB로 저장 |
+| 인증 | Supabase Auth 익명 로그인 → 계정 연동 | 가입 없이 시작 |
+| 호스팅 | Vercel | Next.js 배포가 가장 매끄러움 |
 
-### 디렉토리 구조 (제안)
+**쓰기 경로 규칙**: 스냅샷 쓰기는 브라우저에서 Supabase로 직접 하지 않는다. 반드시 Route Handler를 거치고, 서버에서 `shared`의 Zod 스키마와 장르 팩 규칙으로 검증한 뒤 저장한다. RLS 정책만으로는 값 범위와 성장 속도를 검증할 수 없기 때문이다. 브라우저 클라이언트에는 스냅샷 테이블 쓰기 권한을 주지 않는다.
 
-```
-src/
-  engine/        # 장르 중립 코어. React/DOM import 금지
-  packs/<id>/    # 장르 팩: stats, rules, messages
-  i18n/          # 로케일 설정, 커스텀 포매터 (한국어 조사 등)
-  app/           # Next.js App Router
-  features/      # UI 기능 단위 (log-viewer, character-create, ...)
-  lib/           # 공용 유틸, API 클라이언트
-```
+**무작위 조회**: `ORDER BY random()`은 테이블 전체를 스캔하므로 쓰지 않는다. 무작위 풀 테이블을 주기적으로 갱신하고, 조회 응답은 CDN에 캐싱한다.
 
-## 열린 점
+### 3. 클라이언트 구성
 
-- Next.js vs Vite SPA: 게임 화면은 대부분 클라이언트 렌더링이다. SSR 이점은 랜딩·SEO 페이지 정도다. API를 별도 서버리스로 뺀다면 Vite가 더 가볍다.
-- 서버 DB와 인증(익명 계정 → 소셜 로그인 승격) 방식.
+| 영역 | 선택 | 이유 |
+|---|---|---|
+| 시뮬레이션 실행 | Web Worker | 오프라인 12시간 계산 중 화면 멈춤 방지 |
+| Worker 통신 | Comlink | `postMessage`를 타입 있는 함수 호출로 감쌈. 메시지 경계는 Zod로 검증 |
+| UI 상태 | Zustand | Worker가 보내는 최신 화면 상태만 보관. 게임 상태의 원본은 Worker 안의 엔진 |
+| 서버 상태 | TanStack Query | 스냅샷 조회, 서버 시각 |
+| 로컬 저장 | IndexedDB (`idb` 래퍼) | 이벤트 로그가 localStorage 용량을 넘을 수 있음 |
+| 스타일 | Tailwind CSS | |
+| i18n | next-intl (ICU MessageFormat) + 로케일별 커스텀 포매터 | `/[locale]/` 라우팅. 한국어 조사 포매터 (ADR-0002) |
+
+### 4. 품질 도구
+
+| 영역 | 선택 | 이유 |
+|---|---|---|
+| 런타임 | Node.js 24 LTS | |
+| 패키지 매니저 | pnpm | 워크스페이스 |
+| TS 설정 | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` | 배열·레코드 접근의 `undefined`를 타입으로 강제 |
+| 런타임 검증 | Zod | API 경계, 저장소 로드, Worker 메시지 |
+| 유닛 테스트 | Vitest | |
+| 속성 기반 테스트 | fast-check | 결정성 같은 성질을 무작위 입력 수천 개로 검증. 에이전트가 생각하지 못한 입력을 찾음 |
+| E2E | Playwright | |
+| 린트 | ESLint (flat config) | `packages/engine`에서 `Math.random`, `Date`, `Date.now` 사용 금지 |
+| CI | GitHub Actions | 타입 검사, 린트, 테스트, 로케일 메시지 누락 검사 |
+
+라이브러리의 구체적인 버전은 프로젝트 초기화 시점의 최신 안정 버전으로 정하고 lockfile로 고정한다.
+
+## 결과
+
+- 엔진과 팩이 브라우저·Worker·서버에서 같은 코드로 돌아, 서버 검증과 리플레이가 같은 규칙을 쓴다.
+- 엔진 순수성이 패키지 경계로 강제되어, 에이전트가 실수로 React나 DOM에 의존하는 코드를 쓸 수 없다.
+- 트레이드오프: 게임 화면만 보면 Next.js는 Vite보다 무겁고, 서버·클라이언트 경계라는 개념이 추가된다. 엔진이 별도 패키지라 나중에 Vite로 옮겨도 `apps/web`만 바뀐다.
+- 트레이드오프: 모노레포는 초기 설정(워크스페이스, TS 프로젝트 참조, 패키지별 빌드)이 늘어난다.
+- 트레이드오프: Vercel과 Supabase 두 서비스에 의존한다. 둘 다 무료 티어로 시작하지만, 사용량이 늘면 비용 구조를 재검토한다.
+- 위험: Supabase의 기본 패턴(브라우저에서 직접 쓰기)을 에이전트가 관성적으로 쓸 수 있다. CLAUDE.md에 쓰기 경로 규칙을 명시하고, 스냅샷 테이블의 브라우저 쓰기 권한을 DB 수준에서 막는다.
