@@ -1,6 +1,6 @@
 # ADR-0008: 대물림(레거시) 명세
 
-- 상태: Accepted (단, "4. 유산 포인트의 상한 방식"은 **Proposed**)
+- 상태: Accepted (단, "4. 유산 포인트의 상한 방식"은 **Superseded by [ADR-0009](./0009-meta-progression-lineage-tree-timeskip.md)**)
 - 날짜: 2026-12-21
 - 관련: ADR-0007의 결정 8을 구체화한다
 
