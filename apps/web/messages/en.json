@@ -1,0 +1,11 @@
+{
+  "Meta": {
+    "title": "Slop Fantasy",
+    "description": "Watch adventurers you shape live, clash, and pass on their legacy."
+  },
+  "Home": {
+    "title": "Slop Fantasy",
+    "tagline": "Set the policy. Watch the story unfold.",
+    "worldDate": "Year {year}, Month {month}, Day {day}"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "Meta": {
+    "title": "Slop Fantasy",
+    "description": "당신이 방침을 정한 모험가들이 살아가고, 부딪히고, 유산을 물려주는 모습을 지켜보세요."
+  },
+  "Home": {
+    "title": "Slop Fantasy",
+    "tagline": "방침을 정하고, 이야기가 펼쳐지는 것을 지켜보세요.",
+    "worldDate": "{year}년 {month}월 {day}일"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // DOM 타입을 일부러 넣지 않는다: 엔진에서 window, document 등을 쓰면 타입 오류가 난다 (ADR-0004)
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["src"]
+}

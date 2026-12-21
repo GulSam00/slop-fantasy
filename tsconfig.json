@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  // 루트의 설정 파일만 대상으로 한다. 각 패키지는 자기 tsconfig를 가진다.
+  "include": ["vitest.config.ts"]
+}

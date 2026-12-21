@@ -4,7 +4,7 @@ AI 에이전트가 이 레포에서 작업할 때 따르는 규칙. 사람 기�
 
 ## 프로젝트 현황
 
-- **단계: 설계 → 프로젝트 초기화 전.** 아직 애플리케이션 코드가 없다.
+- **단계: 모노레포 초기화 완료.** 엔진에는 시드 RNG, 시간 변환, 달력만 있다. 판타지 팩은 비어 있다.
 - 무엇을 만드는지: [docs/GDD.md](docs/GDD.md)
 - 왜 이렇게 만드는지: [docs/adr/](docs/adr/)
 - 작업 전에 GDD의 "열린 질문"을 확인한다. 열린 질문에 해당하는 결정을 에이전트가 임의로 내리지 않는다. 사용자에게 묻거나 `Proposed` ADR로 제안한다.
@@ -63,4 +63,24 @@ packages/shared/       # 스냅샷·API 계약의 Zod 스키마와 타입
 
 ## 명령어
 
-아직 없음. 기술 스택(ADR-0005)은 확정되었다. 프로젝트를 초기화하면 여기에 dev / test / lint / build 명령을 적는다.
+루트에서 실행한다. 작업을 마치기 전에 `pnpm check`가 통과해야 한다.
+
+| 명령 | 내용 |
+|---|---|
+| `pnpm install` | 의존성 설치 |
+| `pnpm dev` | 웹 앱 개발 서버 (`apps/web`) |
+| `pnpm check` | typecheck + lint + test 전부 |
+| `pnpm typecheck` | 모든 패키지 타입 검사 (`apps/web`은 `next typegen` 먼저 실행) |
+| `pnpm lint` | ESLint (타입 정보 규칙, 엔진 결정성 규칙, 의존 방향 규칙) |
+| `pnpm test` | Vitest (단위, 속성 기반, 로케일 메시지 누락 검사) |
+| `pnpm vitest run <경로>` | 특정 테스트 파일만 실행 |
+| `pnpm build` | 웹 앱 프로덕션 빌드 |
+
+## 의존성 주의사항
+
+- **TypeScript는 6.0.x로 고정한다.** `typescript@latest`(7.x)는 typescript-eslint와 eslint-config-next의 지원 범위(`<6.1.0`) 밖이라 타입 정보 린트가 동작하지 않는다. 두 패키지가 7을 지원하기 전에는 올리지 않는다.
+- 여러 패키지가 함께 쓰는 의존성(zod, react 등)은 `pnpm-workspace.yaml`의 `catalog`에서 버전을 관리하고, package.json에는 `"catalog:"`로 적는다.
+- 린트·테스트 도구는 루트 devDependencies에 둔다. 루트 설정 파일이 import하는 패키지는 루트에 있어야 한다.
+- 실제로 쓰는 코드가 생길 때 의존성을 추가한다. ADR-0005에 있지만 아직 설치하지 않은 것: Zustand, Comlink, TanStack Query, idb, Supabase, Playwright.
+- fast-check 5의 `fc.assert`는 항상 Promise를 반환한다. **반드시 `await`한다.** 빠뜨리면 실패가 엉뚱한 곳에 보고된다 (린트의 `no-floating-promises`가 잡는다).
+- next-intl의 `setRequestLocale` / `requestLocale`는 deprecated다. 로케일은 `i18n/request.ts`에서 `next/root-params`로 읽는다. `app/layout.tsx`를 만들지 않는다 (만들면 `[locale]` 레이아웃이 루트가 아니게 되어 root-params가 동작하지 않는다).

@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+
+# 여러 패키지가 함께 쓰는 의존성은 버전을 여기 한곳에서 관리한다.
+# 패키지의 package.json에는 "catalog:"로 적는다.
+catalog:
+  zod: ^4.6.7
+  react: ^19.3.1
+  react-dom: ^19.3.1
